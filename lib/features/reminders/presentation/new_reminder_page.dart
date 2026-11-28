@@ -114,7 +114,12 @@ class _NewReminderPageState extends ConsumerState<NewReminderPage> {
                 ],
               ),
               const SizedBox(height: 28),
-              WhenStep(current: _draft, enabled: !_busy, form: medicine?.form),
+              WhenStep(
+                current: _draft,
+                enabled: !_busy,
+                now: LocalDateTime.fromDateTime(ref.read(clockProvider)()).time,
+                form: medicine?.form,
+              ),
             ],
           ),
         ),

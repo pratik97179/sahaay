@@ -43,6 +43,7 @@ class WhenStep extends StatefulWidget {
   const WhenStep({
     required this.current,
     required this.enabled,
+    required this.now,
     this.form,
     this.singleTime = false,
     super.key,
@@ -50,6 +51,9 @@ class WhenStep extends StatefulWidget {
 
   final ValueNotifier<WhenDraft> current;
   final bool enabled;
+
+  /// The time of day now: where the ruler rests before a time is set.
+  final LocalTime now;
 
   /// The medicine's form, shown on the amount card; it picks which units
   /// the amount dial offers. Null while Add medicine has no form yet.
@@ -127,6 +131,7 @@ class _WhenStepState extends State<WhenStep> {
                 for (final (i, t) in times.indexed)
                   if (i != sel) t,
               ],
+              rest: widget.now,
               light: light,
               onChanged: widget.enabled ? _setTime : null,
             ),
@@ -1590,16 +1595,21 @@ class _Scribble extends CustomPainter {
 // ---- The time ruler. ----
 
 /// A day ruler, like Today's, for setting a time: drag it under the fixed
-/// needle. The other times show as small dots. Snaps to 5 minutes.
+/// needle, to the minute. A tap either side of the needle moves the time a
+/// minute that way. The other times show as small dots.
 class _TimeRuler extends StatefulWidget {
   const _TimeRuler({
     required this.time,
     required this.others,
+    required this.rest,
     required this.light,
     required this.onChanged,
   });
   final LocalTime? time;
   final List<LocalTime> others;
+
+  /// Where the ruler rests while [time] is unset.
+  final LocalTime rest;
   final DayLight light;
   final ValueChanged<LocalTime>? onChanged;
 
@@ -1609,14 +1619,14 @@ class _TimeRuler extends StatefulWidget {
 
 class _TimeRulerState extends State<_TimeRuler> {
   static const _hourPx = 64.0;
-  static const _start = 9 * 60.0; // where an unset ruler rests
   double? _dragMinutes;
 
   double get _minutes =>
-      _dragMinutes ?? widget.time?.minutesSinceMidnight.toDouble() ?? _start;
+      _dragMinutes ??
+      (widget.time ?? widget.rest).minutesSinceMidnight.toDouble();
 
   void _emit(double m) {
-    final snapped = ((m / 5).round() * 5) % (24 * 60);
+    final snapped = m.round() % (24 * 60);
     widget.onChanged?.call(LocalTime(snapped ~/ 60, snapped % 60));
   }
 
@@ -1639,7 +1649,12 @@ class _TimeRulerState extends State<_TimeRuler> {
         _emit(m);
       },
       onHorizontalDragEnd: (_) => setState(() => _dragMinutes = null),
-      onTap: widget.time == null ? () => _emit(_start) : null,
+      // Later times sit right of the needle, earlier ones left.
+      onTapUp: (d) {
+        if (widget.time == null) return _emit(_minutes);
+        final right = d.localPosition.dx > context.size!.width / 2;
+        _emit(_minutes + (right ? 1 : -1));
+      },
       child: SizedBox(
         height: MediaQuery.textScalerOf(context).scale(16) + 58,
         width: double.infinity,

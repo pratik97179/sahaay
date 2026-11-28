@@ -259,6 +259,7 @@ class _ReminderViewState extends ConsumerState<_ReminderView> {
               child: WhenStep(
                 current: _draft,
                 enabled: _editing,
+                now: _now().time,
                 form: widget.medicine.form,
                 singleTime: true,
               ),
