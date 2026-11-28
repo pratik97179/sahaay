@@ -35,7 +35,12 @@ final class NewMedicineReminders implements AddMedicineExtras {
     BuildContext context, {
     required bool enabled,
     required MedicineForm? form,
-  }) => WhenStep(current: _current, enabled: enabled, form: form);
+  }) => WhenStep(
+    current: _current,
+    enabled: enabled,
+    now: _now().time,
+    form: form,
+  );
 
   @override
   ValueListenable<bool> get filled => _filled;
