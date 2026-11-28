@@ -16,29 +16,21 @@ import 'features/notifications/notifications_providers.dart';
 /// has none).
 const _sampleCamera = bool.fromEnvironment('SAHAAY_SAMPLE_CAMERA');
 
-Future<void> main() => runSahaay();
-
-/// Starts the app. [prepare] runs once the providers exist and before the
-/// first frame; the demo build uses it to fill an empty database.
-Future<void> runSahaay({
-  Future<void> Function(ProviderContainer container, Directory documents)?
-  prepare,
-}) async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final documents = await getApplicationDocumentsDirectory();
   final notifications = await LocalNotificationScheduler.create();
-  final container = ProviderContainer(
-    overrides: [
-      appDocumentsDirectoryProvider.overrideWithValue(documents),
-      notificationSchedulerProvider.overrideWithValue(notifications),
-      if (kDebugMode && _sampleCamera)
-        photoCaptureProvider.overrideWithValue(
-          SamplePhotoCapture(Directory('${documents.path}/medicine_photos')),
-        ),
-    ],
-  );
-  await prepare?.call(container, documents);
   runApp(
-    UncontrolledProviderScope(container: container, child: const SahaayApp()),
+    ProviderScope(
+      overrides: [
+        appDocumentsDirectoryProvider.overrideWithValue(documents),
+        notificationSchedulerProvider.overrideWithValue(notifications),
+        if (kDebugMode && _sampleCamera)
+          photoCaptureProvider.overrideWithValue(
+            SamplePhotoCapture(Directory('${documents.path}/medicine_photos')),
+          ),
+      ],
+      child: const SahaayApp(),
+    ),
   );
 }
