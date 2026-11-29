@@ -12,6 +12,4 @@ abstract interface class PrintRepository {
   Future<Print?> find(String reminderId, LocalDate day);
 
   Future<void> add(Print print);
-
-  Future<void> remove(String reminderId, LocalDate day);
 }

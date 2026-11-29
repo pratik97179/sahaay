@@ -1,6 +1,7 @@
 import '../core/navigation/screen_route.dart';
 import '../core/time/clock.dart';
 import '../features/day/day_screens.dart';
+import '../features/garden/garden_screens.dart';
 import '../features/medicines/medicines_screens.dart';
 import '../features/reminders/domain/calendar.dart';
 import '../features/reminders/presentation/medicine_reminders_section.dart';
@@ -21,4 +22,5 @@ List<ScreenRoute> appScreens() => [
     ),
   ),
   ...remindersScreens,
+  ...gardenScreens,
 ];

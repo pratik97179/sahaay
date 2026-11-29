@@ -19,7 +19,7 @@ final class PastDayDestination extends Destination {
   final LocalDate day;
 }
 
-/// A reminder on a day's ruler: its photo, to print or unprint.
+/// A reminder on a day's ruler: its photo, to print.
 final class DayReminderDestination extends Destination {
   const DayReminderDestination({required this.day, required this.reminderId});
   final LocalDate day;

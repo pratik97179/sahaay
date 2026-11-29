@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/time/clock.dart';
 import '../reminders/domain/calendar.dart';
-import 'application/toggle_print.dart';
+import 'application/make_print.dart';
 import 'data/drift_print_repository.dart';
 import 'domain/print.dart';
 import 'domain/print_repository.dart';
@@ -12,8 +12,8 @@ final printRepositoryProvider = Provider<PrintRepository>(
   (ref) => DriftPrintRepository(ref.watch(appDatabaseProvider)),
 );
 
-final togglePrintProvider = Provider<TogglePrint>(
-  (ref) => TogglePrint(
+final makePrintProvider = Provider<MakePrint>(
+  (ref) => MakePrint(
     prints: ref.watch(printRepositoryProvider),
     now: () => LocalDateTime.fromDateTime(ref.read(clockProvider)()),
   ),

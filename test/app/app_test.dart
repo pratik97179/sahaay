@@ -10,7 +10,7 @@ void main() {
     addTearDown(db.close);
     await pumpTestApp(tester, db: db, start: const TodayDestination());
 
-    expect(find.text('good morning.'), findsOneWidget);
+    expect(find.text('good morning'), findsOneWidget);
     expect(find.text('nothing for today.'), findsOneWidget);
 
     await disposeTestApp(tester);

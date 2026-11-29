@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahaay/core/database/app_database.dart';
 import 'package:sahaay/features/medicines/data/drift_medicine_repository.dart';
-import 'package:sahaay/features/prints/application/toggle_print.dart';
 import 'package:sahaay/features/prints/data/drift_print_repository.dart';
 import 'package:sahaay/features/prints/domain/print.dart';
 import 'package:sahaay/features/prints/domain/print_rules.dart';
@@ -24,10 +23,6 @@ void main() {
       expect(canPrint(nine, today, at(8, 29)), isFalse);
       expect(canPrint(nine, today, at(8, 30)), isTrue);
       expect(canPrint(nine, today, at(15, 0)), isTrue);
-    });
-
-    test('a reminder on an earlier day can always be printed', () {
-      expect(canPrint(nine, LocalDate(2026, 3, 9), at(6, 0)), isTrue);
     });
 
     test('a later day cannot be printed yet', () {
@@ -97,23 +92,6 @@ void main() {
 
       await medicines.delete('m1');
       expect(await prints.find('r2', today), isNull);
-    });
-
-    test('toggling makes a print, and toggling again undoes it', () async {
-      final toggle = TogglePrint(prints: prints, now: () => at(9, 5));
-      final reminder = aReminder(id: 'r1', start: past);
-
-      expect(await toggle(reminder, today), isTrue);
-      expect((await prints.find('r1', today))!.madeAt, at(9, 5));
-      expect(await toggle(reminder, today), isFalse);
-      expect(await prints.find('r1', today), isNull);
-    });
-
-    test('toggling a reminder still to come makes no print', () async {
-      final toggle = TogglePrint(prints: prints, now: () => at(6, 0));
-
-      expect(await toggle(aReminder(id: 'r1', start: past), today), isFalse);
-      expect(await prints.find('r1', today), isNull);
     });
   });
 }

@@ -8,6 +8,7 @@ import '../core/launch/launch_handoff.dart';
 import '../core/navigation/go_router_navigator.dart';
 import '../core/navigation/navigation.dart';
 import '../features/day/day_destinations.dart';
+import '../features/garden/garden_providers.dart';
 import '../features/notifications/notifications_providers.dart';
 import '../features/reminders/reminders_destinations.dart';
 import 'app_screens.dart';
@@ -53,9 +54,11 @@ class _SahaayAppState extends ConsumerState<SahaayApp> {
         _openReminder(id);
       }),
     );
-    // Back in the foreground: time has moved on, so plan again.
+    // Back in the foreground: time has moved on, so plan and keep again.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(notificationsInSyncProvider),
+      onResume: () => ref
+        ..invalidate(notificationsInSyncProvider)
+        ..invalidate(gardenInStepProvider),
     );
   }
 
@@ -71,7 +74,9 @@ class _SahaayAppState extends ConsumerState<SahaayApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(notificationsInSyncProvider);
+    ref
+      ..watch(notificationsInSyncProvider)
+      ..watch(gardenInStepProvider);
     return NavigationScope(
       navigator: _navigator,
       child: MaterialApp.router(
