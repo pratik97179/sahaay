@@ -3,6 +3,9 @@
 // (docs/design-system.md, The garden). Everything comes from fixed seeds,
 // so a month's page looks the same every time it opens.
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/animation.dart';
 import 'package:flutter/rendering.dart';
@@ -45,18 +48,99 @@ class _Rng {
   static int _mul(int a, int b) => (a * b) & _mask;
 }
 
+/// Paper: a fine warm grain, its tone a little uneven, lit from the top
+/// left with its edges a touch darker, and at the spine (on the left when
+/// [spineLeft]) a gutter shadow with a soft bulge of light beside it.
+void _paper(Canvas canvas, int seed, {required bool spineLeft}) {
+  final r = _Rng(seed * 31 + 7);
+  final page = Offset.zero & scrapbookPage;
+  // Uneven tone: a few wide, faint clouds.
+  for (var i = 0; i < 8; i++) {
+    canvas.drawCircle(
+      Offset(r() * _w, r() * _h),
+      40 + r() * 50,
+      Paint()
+        ..color = _C.woodShade.withValues(alpha: .035)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28),
+    );
+  }
+  // The grain: dark flecks and a few light ones.
+  for (final (count, colour) in const [
+    (5200, Color(0x1F8A6440)),
+    (2400, Color(0x59FFFFFF)),
+  ]) {
+    canvas.drawRawPoints(
+      ui.PointMode.points,
+      Float32List.fromList([
+        for (var i = 0; i < count; i++) ...[r() * _w, r() * _h],
+      ]),
+      Paint()
+        ..color = colour
+        ..strokeWidth = .6
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+  final spine = spineLeft ? 0.0 : _w, inward = spineLeft ? 1.0 : -1.0;
+  canvas
+    ..drawRect(
+      page,
+      Paint()
+        ..shader = const RadialGradient(
+          radius: .75,
+          colors: [Color(0x00B98F62), Color(0x24B98F62)],
+          stops: [.6, 1],
+        ).createShader(page),
+    )
+    ..drawRect(
+      page,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0x1CFFFFFF), Color(0x127A5236)],
+        ).createShader(page),
+    )
+    ..drawRect(
+      page,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(spine + inward * 30, 0),
+          Offset(spine + inward * 90, 0),
+          const [Color(0x00FFFFFF), Color(0x29FFFFFF), Color(0x00FFFFFF)],
+          const [0, .45, 1],
+        ),
+    )
+    ..drawRect(
+      page,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(spine, 0),
+          Offset(spine + inward * 46, 0),
+          const [Color(0x385A3C1E), Color(0x0D5A3C1E), Color(0x005A3C1E)],
+          const [0, .55, 1],
+        ),
+    );
+}
+
 /// How a flower is drawn: ink outlines over soft fills, or, for the
 /// doodles, thin outlines in one [outline] colour with no fill at all.
 class _Brush {
-  const _Brush() : outline = null;
-  const _Brush.outline(Color this.outline);
+  const _Brush() : outline = null, weight = 1;
+  const _Brush.outline(Color this.outline) : weight = 1;
+  const _Brush._(this.outline, this.weight);
 
   final Color? outline;
 
-  Paint line(double width) => _stroke(outline ?? _C.ink, width);
+  /// How heavy its lines are: a head drawn scaled up keeps fine lines.
+  final double weight;
+
+  /// The same brush for a head drawn at scale [k]: its lines stay fine.
+  _Brush forHead(double k) => _Brush._(outline, weight * .75 / math.max(k, 1));
+
+  Paint line(double width) => _stroke(outline ?? _C.ink, width * weight);
 
   Paint stem(double width) =>
-      _stroke(outline == null ? _C.sprig : _C.doodleStem, width);
+      _stroke(outline == null ? _C.sprig : _C.doodleStem, width * weight);
 
   void shape(Canvas canvas, Path path, Color fill, double width) {
     if (outline == null) canvas.drawPath(path, _fill(fill));
@@ -322,18 +406,67 @@ void _leaf(
     ..restore();
 }
 
-/// A stem from (0, 0) up to (0, -[length]), bowed sideways by [bend].
-void _stem(Canvas canvas, _Brush b, double length, double bend) =>
+/// The four points of a stem from (0, 0) up to (0, -[length]): a soft S,
+/// swaying sideways by [bend], more on a longer stem.
+List<Offset> _stemPoints(double length, double bend) {
+  final sway = bend * length / 60;
+  return [
+    Offset.zero,
+    Offset(sway * 1.4, -length * .3),
+    Offset(-sway * .5, -length * .68),
+    Offset(0, -length),
+  ];
+}
+
+Offset _cubic(List<Offset> p, double t) {
+  final u = 1 - t;
+  return p[0] * (u * u * u) +
+      p[1] * (3 * u * u * t) +
+      p[2] * (3 * u * t * t) +
+      p[3] * (t * t * t);
+}
+
+/// A living stem along the cubic [p]: thicker at the bottom, thinning to
+/// the head. A doodle's is a single thin line.
+void _curvedStem(Canvas canvas, _Brush b, List<Offset> p) {
+  if (b.outline != null) {
     canvas.drawPath(
       Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(bend, -length / 2, 0, -length),
-      b.stem(1.6),
+        ..moveTo(p[0].dx, p[0].dy)
+        ..cubicTo(p[1].dx, p[1].dy, p[2].dx, p[2].dy, p[3].dx, p[3].dy),
+      b.stem(1.1),
     );
+    return;
+  }
+  const steps = 18;
+  final left = <Offset>[], right = <Offset>[];
+  for (var i = 0; i <= steps; i++) {
+    final t = i / steps;
+    final at = _cubic(p, t);
+    final ahead =
+        _cubic(p, math.min(1, t + .02)) - _cubic(p, math.max(0, t - .02));
+    final n = Offset(-ahead.dy, ahead.dx) / math.max(ahead.distance, 1e-6);
+    final half = (1.35 - .75 * t) * b.weight;
+    left.add(at + n * half);
+    right.add(at - n * half);
+  }
+  final shape = Path()..addPolygon([...left, ...right.reversed], true);
+  canvas
+    ..drawPath(shape, _fill(_C.sprig))
+    // A darker edge on one side, as a stem catches the light on the other.
+    ..drawPath(
+      Path()..addPolygon(right, false),
+      _stroke(_C.ink.withValues(alpha: .25), .5),
+    );
+}
+
+/// A stem from (0, 0) up to (0, -[length]), swaying by [bend].
+void _stem(Canvas canvas, _Brush b, double length, double bend) =>
+    _curvedStem(canvas, b, _stemPoints(length, bend));
 
 /// The point [t] of the way up a stem drawn by [_stem].
 Offset _onStem(double length, double bend, double t) =>
-    Offset(2 * (1 - t) * t * bend, -length * t);
+    _cubic(_stemPoints(length, bend), t);
 
 /// A whole flower of [kind] on a stem from (0, 0) up [length], its petals
 /// in [c], its head at scale [k], its sway and leaves from [r].
@@ -349,16 +482,18 @@ void _flower(
   switch (kind) {
     case _Kind.bellflower:
       final bend = 14 + r() * 8;
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, 0)
-          ..quadraticBezierTo(bend * .3, -length * .6, bend, -length),
-        b.stem(1.6),
-      );
+      final arch = [
+        Offset.zero,
+        Offset(-bend * .2, -length * .35),
+        Offset(bend * .2, -length * .8),
+        Offset(bend, -length),
+      ];
+      _curvedStem(canvas, b, arch);
       _leaf(canvas, b, 1, -length * .3, -150, 15);
       for (var i = 0; i < 3; i++) {
         final t = .55 + i * .2;
-        final x = bend * t * t * .9 + (i - 1) * 3, y = -length * t;
+        final on = _cubic(arch, t);
+        final x = on.dx + (i - 1) * 3, y = on.dy;
         canvas
           ..drawPath(
             Path()
@@ -370,7 +505,7 @@ void _flower(
           ..translate(x + 7, y + 8)
           ..rotate(_deg(-10 + r() * 20))
           ..scale(k * .9);
-        _head(canvas, _Kind.bellflower, c, r, b);
+        _head(canvas, _Kind.bellflower, c, r, b.forHead(k * .9));
         canvas.restore();
       }
     case _Kind.lavender:
@@ -440,8 +575,9 @@ void _flower(
         final a = i * math.pi * 2 / 14 + r() * .2;
         final reach = 9 + r() * 3;
         final tip = Offset(math.cos(a) * reach, math.sin(a) * reach);
-        canvas.drawLine(Offset.zero, tip, b.line(.9));
-        b.oval(canvas, tip, 1.8, 1.8, c, .8);
+        final h = b.forHead(k);
+        canvas.drawLine(Offset.zero, tip, h.line(.9));
+        h.oval(canvas, tip, 1.8, 1.8, c, .8);
       }
       canvas.restore();
     case _Kind.daisy ||
@@ -467,7 +603,7 @@ void _flower(
         ..translate(0, -length)
         ..rotate(_deg((r() - .5) * 24))
         ..scale(k);
-      _head(canvas, kind, c, r, b);
+      _head(canvas, kind, c, r, b.forHead(k));
       canvas.restore();
   }
 }
@@ -522,6 +658,7 @@ class ScrapbookPagePainter extends CustomPainter {
         Offset.zero & scrapbookPage,
         _fill(_C.woodShade.withValues(alpha: shade)),
       );
+    _paper(canvas, seed, spineLeft: true);
     if (coffee) _coffeeRing(canvas, r);
     if (crumpled) _crumple(canvas, r);
     canvas.restore();
@@ -550,12 +687,15 @@ class ScrapbookPagePainter extends CustomPainter {
       ..quadraticBezierTo(_w, 0, _w, 4);
     if (torn) {
       final from = 60 + r() * 220;
-      final to = from + 34 + r() * 26;
+      final to = from + 30 + r() * 30;
+      final deepest = 8 + r() * 6;
       p.lineTo(_w, from);
       for (var y = from; y < to;) {
-        y = math.min(to, y + 3 + r() * 5);
-        final depth = math.sin((y - from) / (to - from) * math.pi) * 6;
-        p.lineTo(_w - depth - r() * 1.6, y);
+        y = math.min(to, y + 1.5 + r() * 3);
+        final along = (y - from) / (to - from);
+        // Lopsided, as paper tears: steep where it started, ragged all along.
+        final depth = math.pow(math.sin(along * math.pi), .7) * deepest;
+        p.lineTo(_w - depth * (.75 + r() * .5) - r() * 2.4, y);
       }
     }
     if (bent) {
@@ -711,38 +851,62 @@ class ScrapbookPagePainter extends CustomPainter {
       ..save()
       ..translate(knot.dx, knot.dy)
       ..scale(fit);
-    // The stems cut at uneven lengths below the knot.
-    final down = _deg(tilt + 180);
-    for (var i = 0; i < stems.length; i++) {
-      final off = (i - (count - 1) / 2) * 3.2;
-      final length = 56 + _Rng(stems[i].seed)() * 26;
-      canvas.drawPath(
-        Path()
-          ..moveTo(off * .2, 0)
-          ..quadraticBezierTo(
-            off * .8,
-            length * .5,
-            math.sin(down) * length + off * 1.8,
-            -math.cos(down) * length,
+    // The real flowers lie on the paper, so together they cast one soft,
+    // faded blob of shadow on it, a little down and to the right.
+    void bunch() {
+      // The stems cut at uneven lengths below the knot.
+      final down = _deg(tilt + 180);
+      for (var i = 0; i < stems.length; i++) {
+        final off = (i - (count - 1) / 2) * 3.2;
+        final length = 56 + _Rng(stems[i].seed)() * 26;
+        canvas.drawPath(
+          Path()
+            ..moveTo(off * .2, 0)
+            ..quadraticBezierTo(
+              off * .8,
+              length * .5,
+              math.sin(down) * length + off * 1.8,
+              -math.cos(down) * length,
+            ),
+          _stroke(_C.sprig, 1.6),
+        );
+      }
+      for (final s in drawOrder) {
+        canvas
+          ..save()
+          ..rotate(_deg(s.a));
+        _flower(
+          canvas,
+          s.kind,
+          s.length,
+          s.colour,
+          _Rng(s.seed),
+          k,
+          const _Brush(),
+        );
+        canvas.restore();
+      }
+    }
+
+    // Room for the blur all round, so it fades out instead of ending in a
+    // straight edge.
+    canvas
+      ..saveLayer(
+        reachOut.inflate(60),
+        Paint()
+          ..colorFilter = const ColorFilter.mode(
+            Color(0x4D3D2618),
+            BlendMode.srcIn,
+          )
+          ..imageFilter = ImageFilter.compose(
+            outer: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
+            inner: ImageFilter.dilate(radiusX: 7, radiusY: 7),
           ),
-        _stroke(_C.sprig, 1.6),
-      );
-    }
-    for (final s in drawOrder) {
-      canvas
-        ..save()
-        ..rotate(_deg(s.a));
-      _flower(
-        canvas,
-        s.kind,
-        s.length,
-        s.colour,
-        _Rng(s.seed),
-        k,
-        const _Brush(),
-      );
-      canvas.restore();
-    }
+      )
+      ..translate(5 / fit, 9 / fit);
+    bunch();
+    canvas.restore();
+    bunch();
 
     // Thread wound round the stems, tied in a bow or a plain knot.
     final threadColour = r() < .55 ? _C.thread : _C.woodShade;
@@ -821,6 +985,13 @@ class ScrapbookPagePainter extends CustomPainter {
         ..rotate(_deg(tilt))
         ..translate(x, y)
         ..rotate(_deg(turn))
+        // Tape stands a hair off the page over the stems beneath it.
+        ..drawPath(
+          tape.shift(const Offset(.6, 1.4)),
+          Paint()
+            ..color = const Color(0x1A3D2618)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+        )
         ..drawPath(tape, _fill(r.pick(tapeColours)))
         ..drawLine(
           Offset(-hw + 2, -hh + 1),
@@ -950,7 +1121,12 @@ class ScrapbookLeftPainter extends CustomPainter {
       ..close();
     canvas
       ..drawPath(sheet, _fill(name == null ? _C.pageBack : _C.page))
-      ..drawPath(sheet, _stroke(_C.ink.withValues(alpha: .14), 1));
+      ..save()
+      ..clipPath(sheet);
+    _paper(canvas, 11, spineLeft: false);
+    canvas
+      ..restore()
+      ..drawPath(sheet, _stroke(_C.ink.withValues(alpha: .12), 1));
     if (name != null) {
       final text = TextPainter(
         text: TextSpan(
@@ -988,9 +1164,10 @@ class ScrapbookLeftPainter extends CustomPainter {
       old.name != name || old.textScaler != textScaler;
 }
 
-/// A few flowers doodled in faint outline growing up from the bottom edge
-/// of the gardens, far apart, some cut off by the edge, leaving a gap
-/// between [gap]'s two shares of the width for the butterfly.
+/// Doodled grass along the bottom edge of the gardens with flowers in thin
+/// outline rising out of it, some cut off by the edge, leaving a gap between
+/// [gap]'s two shares of the width for the butterfly; all of it fading into
+/// the bottom edge.
 class ScrapbookDoodlesPainter extends CustomPainter {
   const ScrapbookDoodlesPainter({this.gap = (.6, .76)});
 
@@ -1022,30 +1199,77 @@ class ScrapbookDoodlesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final r = _Rng(_seed);
-    final n = (size.width / 58).floor().clamp(4, 8);
-    canvas.saveLayer(Offset.zero & size, _fill(const Color(0x73000000)));
+    final bounds = Offset.zero & size;
+    canvas.saveLayer(bounds, _fill(const Color(0xD9000000)));
+
+    // Grass along the whole edge: tufts of two to four curving blades.
+    final grass = _stroke(_C.doodleStem, 1);
+    for (var x = r() * 8; x < size.width; x += 7 + r() * 9) {
+      final blades = 2 + (r() * 3).floor();
+      for (var j = 0; j < blades; j++) {
+        final foot = Offset(x + (r() - .5) * 6, size.height + 2);
+        final height = size.height * (.12 + r() * .22);
+        final lean = (r() - .5) * height * .9;
+        canvas.drawPath(
+          Path()
+            ..moveTo(foot.dx, foot.dy)
+            ..quadraticBezierTo(
+              foot.dx + lean * .1,
+              foot.dy - height * .6,
+              foot.dx + lean,
+              foot.dy - height,
+            ),
+          grass,
+        );
+      }
+    }
+
+    // Flowers rising out of the grass, with a gap where the butterfly is.
+    final n = (size.width / 38).floor().clamp(6, 12);
     for (var i = 0; i < n; i++) {
       final c = (i + .5) / n;
       if (c > gap.$1 && c < gap.$2) continue;
       final x = (i + .2 + r() * .6) / n * size.width;
-      final length = size.height * (.45 + r() * .55);
-      final colour = _colours[(i * 3) % _colours.length];
-      canvas
-        ..save()
-        ..translate(x, size.height + 6)
-        ..rotate(_deg((r() - .5) * 16));
-      _flower(
-        canvas,
-        _kinds[i % _kinds.length],
-        length,
-        colour,
-        _Rng(_seed * 7 + i),
-        .9,
-        _Brush.outline(colour),
-      );
-      canvas.restore();
+      // Some grow alone, some in a clump of two or three.
+      final clump = r() < .55 ? 1 + (r() * 2).floor() : 0;
+      for (var j = 0; j <= clump; j++) {
+        final length = size.height * (j == 0 ? .45 + r() * .5 : .3 + r() * .3);
+        final kind = _kinds[(i + j * 3) % _kinds.length];
+        final colour = _colours[(i * 3 + j) % _colours.length];
+        canvas
+          ..save()
+          ..translate(
+            x + (j == 0 ? 0 : (j.isOdd ? 1 : -1) * (8 + r() * 8)),
+            size.height + 6,
+          )
+          ..rotate(_deg((r() - .5) * 16 + (j == 0 ? 0 : (j.isOdd ? 9 : -9))));
+        _flower(
+          canvas,
+          kind,
+          length,
+          colour,
+          _Rng(_seed * 7 + i * 3 + j),
+          j == 0 ? .9 : .75,
+          _Brush.outline(colour),
+        );
+        canvas.restore();
+      }
     }
-    canvas.restore();
+
+    // Everything fades into the bottom edge.
+    canvas
+      ..drawRect(
+        bounds,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF000000), Color(0xCC000000), Color(0x00000000)],
+            stops: [0, .45, 1],
+          ).createShader(bounds),
+      )
+      ..restore();
   }
 
   @override
@@ -1097,4 +1321,192 @@ class ScrapbookButterflyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ScrapbookButterflyPainter old) => old.open != open;
+}
+
+/// [painter] drawn once into an image [size] across, at [ratio] pixels to
+/// the point, so a page can bend without being drawn again.
+ui.Image rasterize(CustomPainter painter, Size size, double ratio) {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(ratio);
+  painter.paint(canvas, size);
+  final picture = recorder.endRecording();
+  final image = picture.toImageSync(
+    (size.width * ratio).ceil(),
+    (size.height * ratio).ceil(),
+  );
+  picture.dispose();
+  return image;
+}
+
+/// The open scrapbook, two pages side by side with the spine between them:
+/// the [left] page, the edges of the pages beneath the right one, and the
+/// right page, [front], turned [turn] of the way over. Turning, the sheet
+/// bends like paper as it rises, its outer edge leading, lit and shaded
+/// along its curve, while [under] comes out of its shadow; past upright it
+/// shows its [back] and settles on the left.
+class ScrapbookSpreadPainter extends CustomPainter {
+  const ScrapbookSpreadPainter({
+    required this.left,
+    required this.front,
+    required this.back,
+    required this.under,
+    required this.turn,
+  });
+
+  final ui.Image left, front, back, under;
+  final double turn;
+
+  static const _strips = 22;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final page = size.width / 2, h = size.height;
+    final image = Paint()..filterQuality = FilterQuality.medium;
+    void draw(ui.Image img, Rect src, Rect dst) => canvas.drawImageRect(
+      img,
+      Rect.fromLTRB(
+        src.left * img.width / page,
+        src.top * img.height / h,
+        src.right * img.width / page,
+        src.bottom * img.height / h,
+      ),
+      dst,
+      image,
+    );
+    final whole = Rect.fromLTWH(0, 0, page, h);
+
+    // The pages beneath the right one, their edges peeking out.
+    for (var k = 3; k >= 1; k--) {
+      final sheet = RRect.fromRectAndCorners(
+        Rect.fromLTWH(page + k * 1.4, k * 1.5, page, h),
+        topRight: const Radius.circular(4),
+        bottomRight: const Radius.circular(4),
+      );
+      canvas
+        ..drawRRect(sheet, _fill(_C.pageBack))
+        ..drawRRect(sheet, _stroke(_C.ink.withValues(alpha: .1), .8));
+    }
+    draw(left, whole, whole);
+    final t = turn.clamp(0.0, 1.0);
+    final right = whole.shift(Offset(page, 0));
+    if (t <= 0) {
+      draw(front, whole, right);
+    } else {
+      draw(under, whole, right);
+      final lift = math.sin(math.pi * t);
+      // The rising page's shadow on the page beneath, and on the left one
+      // as it comes down.
+      canvas
+        ..drawRect(
+          right,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(page, 0),
+              Offset(page + page * (.2 + .7 * (1 - t)), 0),
+              [
+                const Color(0xFF3C2614).withValues(alpha: .22 * lift),
+                const Color(0x003C2614),
+              ],
+            ),
+        )
+        ..drawRect(
+          whole,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(page, 0),
+              Offset(page - page * (.2 + .6 * t), 0),
+              [
+                const Color(0xFF3C2614).withValues(alpha: .2 * lift * t),
+                const Color(0x003C2614),
+              ],
+            ),
+        );
+      _bend(canvas, page, h, t, draw);
+    }
+    // The fold of the spine.
+    canvas.drawRect(
+      Rect.fromLTWH(page - 10, 0, 20, h),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(page - 10, 0),
+          Offset(page + 10, 0),
+          const [Color(0x00462D14), Color(0x29462D14), Color(0x00462D14)],
+          const [0, .5, 1],
+        ),
+    );
+  }
+
+  /// The turning sheet in narrow strips, each turned a little further
+  /// than the one before it, chained edge to edge in depth.
+  void _bend(
+    Canvas canvas,
+    double page,
+    double h,
+    double t,
+    void Function(ui.Image, Rect, Rect) draw,
+  ) {
+    final s = page / _strips;
+    final depth = Matrix4.identity()..setEntry(3, 2, 1 / (page * 7));
+    final view = Matrix4.identity()
+      ..translateByDouble(page, h / 2, 0, 1)
+      ..multiply(depth)
+      ..translateByDouble(-page, -h / 2, 0, 1);
+    var x = 0.0, z = 0.0;
+    double? before;
+    for (var i = 0; i < _strips; i++) {
+      final u = (i + .5) / _strips;
+      final k = (t + math.sin(math.pi * t) * .42 * (u - .25)).clamp(0.0, 1.0);
+      final phi = math.pi * k;
+      final facing = math.cos(phi);
+      final crease = before == null ? 0.0 : (phi - before).abs();
+      before = phi;
+      final strip = Rect.fromLTWH(0, 0, s + .6, h);
+      canvas
+        ..save()
+        ..transform(
+          (view.clone()
+                ..translateByDouble(page + x, 0, z, 1)
+                ..rotateY(phi))
+              .storage,
+        );
+      if (facing >= 0) {
+        draw(
+          front,
+          Rect.fromLTWH(i * s, 0, math.min(s + .6, page - i * s), h),
+          strip,
+        );
+      } else {
+        // Seen from behind: the back, the right way round on the left page.
+        final from = page - (i + 1) * s;
+        canvas
+          ..save()
+          ..scale(-1, 1);
+        draw(
+          back,
+          Rect.fromLTRB(math.max(0, from - .6), 0, page - i * s, h),
+          Rect.fromLTRB(-(page - i * s - math.max(0, from - .6)), 0, 0, h),
+        );
+        canvas.restore();
+      }
+      // Light from the front: darker as it turns away, darkest at a crease.
+      final shade =
+          (facing >= 0 ? (1 - facing) * .16 : (1 + facing) * .12) + crease * .6;
+      canvas
+        ..drawRect(
+          strip,
+          _fill(const Color(0xFF3C2614).withValues(alpha: shade.clamp(0, .5))),
+        )
+        ..restore();
+      x += facing * s;
+      z -= math.sin(phi) * s;
+    }
+  }
+
+  @override
+  bool shouldRepaint(ScrapbookSpreadPainter old) =>
+      old.turn != turn ||
+      old.left != left ||
+      old.front != front ||
+      old.back != back ||
+      old.under != under;
 }

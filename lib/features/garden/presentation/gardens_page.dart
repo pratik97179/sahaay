@@ -2,6 +2,7 @@
 // (docs/design-system.md, The garden).
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -96,12 +97,9 @@ class GardensPage extends ConsumerWidget {
                       ),
                       const SizedBox(height: 20),
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: gardens == null
-                              ? const SizedBox.shrink()
-                              : _Scrapbook(gardens: gardens, today: today),
-                        ),
+                        child: gardens == null
+                            ? const SizedBox.shrink()
+                            : _Scrapbook(gardens: gardens, today: today),
                       ),
                       const SizedBox(height: 14),
                       // Reserved even before the first flower, so nothing
@@ -158,23 +156,44 @@ class _Scrapbook extends StatefulWidget {
   State<_Scrapbook> createState() => _ScrapbookState();
 }
 
-/// The scrapbook lies open: on the right, a month's page; on the left, the
-/// back of the page turned before it. Dragged, the right page lifts from
-/// its outer edge, comes up towards the reader and turns over the spine
-/// onto the left, shading a little as it rises, and its back, with its
-/// month written large, lands on the left. Let go, it springs to the
-/// nearest page, or on to the next with a quick flick.
+/// The scrapbook lies open, seen close up: on the right, a month's page;
+/// on the left, running off the screen, the back of the page turned before
+/// it. Dragged, the right page bends up like paper from its outer edge and
+/// turns over the spine onto the left. Let go, it springs to the nearest
+/// page, or on to the next with a quick flick.
 class _ScrapbookState extends State<_Scrapbook>
     with SingleTickerProviderStateMixin {
   /// Which page is open, with how far it has turned as the fraction.
   late final _turn = AnimationController.unbounded(vsync: this);
 
+  /// Each page drawn once, by what it shows; redrawn only when the page's
+  /// size, the text size or the screen's density changes.
+  final _pages = <String, ui.Image>{};
+  Object? _drawnFor;
+
   int get _last => widget.gardens.length - 1;
+
+  /// The page that was open when the finger came down.
+  double _from = 0;
+
+  @override
+  void didUpdateWidget(_Scrapbook old) {
+    super.didUpdateWidget(old);
+    if (old.gardens != widget.gardens) _forget();
+  }
 
   @override
   void dispose() {
     _turn.dispose();
+    _forget();
     super.dispose();
+  }
+
+  void _forget() {
+    for (final image in _pages.values) {
+      image.dispose();
+    }
+    _pages.clear();
   }
 
   void _drag(double dx, double width) {
@@ -189,9 +208,14 @@ class _ScrapbookState extends State<_Scrapbook>
   void _settle(double velocity, double width) {
     final v = -velocity / width;
     final at = _turn.value;
-    var to = at.roundToDouble();
-    if (v.abs() > .9) {
+    // A page turns once it is a fifth of the way over or flicked; short of
+    // that it falls back.
+    final moved = at - _from;
+    var to = _from;
+    if (v.abs() > .35) {
       to = v > 0 ? at.floorToDouble() + 1 : at.ceilToDouble() - 1;
+    } else if (moved.abs() > .2) {
+      to = _from + moved.sign * math.max(1, moved.abs().round());
     }
     to = to.clamp(0, _last.toDouble());
     unawaited(
@@ -210,248 +234,196 @@ class _ScrapbookState extends State<_Scrapbook>
     );
   }
 
+  /// Lets go of pages more than two months from [open].
+  void _keepNear(int open) {
+    _pages.removeWhere((key, image) {
+      final i = int.tryParse(key.split(' ').last);
+      final far = i != null && (i - open).abs() > 2;
+      if (far) image.dispose();
+      return far;
+    });
+  }
+
+  /// The page showing [key], drawn by [painter] the first time it is asked
+  /// for.
+  ui.Image _page(String key, CustomPainter Function() painter, Size size) =>
+      _pages[key] ??= rasterize(
+        painter(),
+        size,
+        MediaQuery.devicePixelRatioOf(context),
+      );
+
+  /// Month [i]'s page, or a blank page with no month.
+  ui.Image _right(int? i, Size size, TextScaler scaler) {
+    final garden = i == null ? null : widget.gardens[i];
+    final month = garden?.month;
+    return _page(
+      'right $i',
+      () => ScrapbookPagePainter(
+        seed: month == null ? 1 : (month.year * 100 + month.month) * 7919,
+        label: month == null
+            ? const []
+            : [
+                monthName(month),
+                if (month.year != widget.today.year) '${month.year}',
+              ],
+        textScaler: scaler,
+      ),
+      size,
+    );
+  }
+
+  /// Month [i]'s page seen from behind, or a plain page back.
+  ui.Image _left(int? i, Size size, TextScaler scaler) => _page(
+    'left $i',
+    () => ScrapbookLeftPainter(
+      name: i == null ? null : monthName(widget.gardens[i].month),
+      textScaler: scaler,
+    ),
+    size,
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      // Compact: two 3:4 pages side by side, well inside the room.
+      // Close up on the right page: the left page runs off the screen's
+      // left edge, with only its inner strip in view.
       final page = math.min(
-        box.maxWidth * .48,
-        box.maxHeight * .9 * scrapbookPage.width / scrapbookPage.height,
+        box.maxWidth * .8,
+        box.maxHeight * .92 * scrapbookPage.width / scrapbookPage.height,
       );
-      final pageSize = Size(
+      final size = Size(
         page,
         page * scrapbookPage.height / scrapbookPage.width,
       );
+      final spine = (box.maxWidth - page) * .65;
+      final scaler = MediaQuery.textScalerOf(context);
+      final drawnFor = (size, scaler, MediaQuery.devicePixelRatioOf(context));
+      if (drawnFor != _drawnFor) {
+        _forget();
+        _drawnFor = drawnFor;
+      }
       final gardens = widget.gardens;
       final turns = gardens.length > 1;
-      return Center(
-        child: SizedBox(
-          width: page * 2,
-          height: pageSize.height,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragUpdate: turns
-                ? (d) => _drag(d.delta.dx, page * 2)
-                : null,
-            onHorizontalDragEnd: turns
-                ? (d) => _settle(d.velocity.pixelsPerSecond.dx, page * 2)
-                : null,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x1F3D2618),
-                          blurRadius: 14,
-                          offset: Offset(0, 6),
-                        ),
-                      ],
+      final book = Rect.fromLTWH(
+        spine - page,
+        (box.maxHeight - size.height) / 2,
+        page * 2,
+        size.height,
+      );
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: turns
+            ? (_) => _from = _turn.value.roundToDouble()
+            : null,
+        onHorizontalDragUpdate: turns
+            ? (d) => _drag(d.delta.dx, page * 2)
+            : null,
+        onHorizontalDragEnd: turns
+            ? (d) => _settle(d.velocity.pixelsPerSecond.dx, page * 2)
+            : null,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fromRect(
+              rect: book,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1F3D2618),
+                      blurRadius: 14,
+                      offset: Offset(0, 6),
                     ),
+                  ],
+                ),
+                child: ExcludeSemantics(
+                  child: AnimatedBuilder(
+                    animation: _turn,
+                    builder: (context, _) {
+                      if (gardens.isEmpty) {
+                        final blank = _right(null, size, scaler);
+                        return CustomPaint(
+                          painter: ScrapbookSpreadPainter(
+                            left: _left(null, size, scaler),
+                            front: blank,
+                            back: blank,
+                            under: blank,
+                            turn: 0,
+                          ),
+                        );
+                      }
+                      final at = _turn.value.clamp(0.0, _last.toDouble());
+                      final open = at.floor().clamp(0, _last);
+                      _keepNear(open);
+                      return CustomPaint(
+                        painter: ScrapbookSpreadPainter(
+                          left: _left(open > 0 ? open - 1 : null, size, scaler),
+                          front: _right(open, size, scaler),
+                          back: _left(open, size, scaler),
+                          under: _right(
+                            open < _last ? open + 1 : null,
+                            size,
+                            scaler,
+                          ),
+                          turn: at - open,
+                        ),
+                      );
+                    },
                   ),
                 ),
-                if (gardens.isEmpty) ...[
-                  _left(pageSize, null),
-                  _right(pageSize, _Page(garden: null, today: widget.today)),
-                ] else
-                  Positioned.fill(
-                    child: AnimatedBuilder(
-                      animation: _turn,
-                      builder: (context, _) => _spread(pageSize),
-                    ),
-                  ),
-                // The fold of the spine.
-                Positioned(
-                  left: page - 14,
-                  top: 0,
-                  bottom: 0,
-                  width: 28,
-                  child: const IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Color(0x003C2814),
-                            Color(0x1F3C2814),
-                            Color(0x003C2814),
-                          ],
+              ),
+            ),
+            // The right page: it says its month, and tapped, opens its
+            // garden; with no month yet, why it is blank.
+            Positioned(
+              left: spine,
+              top: book.top,
+              width: page,
+              height: size.height,
+              child: gardens.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'when a month ends, its garden is pressed here.',
+                          textAlign: TextAlign.center,
+                          style: figtree(
+                            17,
+                            FontWeight.w700,
+                            GardenColours.soft,
+                          ),
                         ),
                       ),
+                    )
+                  : AnimatedBuilder(
+                      animation: _turn,
+                      builder: (context, _) {
+                        final at = _turn.value.clamp(0.0, _last.toDouble());
+                        final garden = gardens[at.round()];
+                        final month = garden.month;
+                        final label = [
+                          monthName(month),
+                          if (month.year != widget.today.year) '${month.year}',
+                        ].join(' ');
+                        return Semantics(
+                          button: true,
+                          label: "$label's garden",
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                AppNavigator.of(context)
+                                    .open(PastGardenDestination(month)),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                ),
-              ],
             ),
-          ),
+          ],
         ),
       );
     },
   );
-
-  Widget _spread(Size pageSize) {
-    final gardens = widget.gardens;
-    final at = _turn.value.clamp(0.0, _last.toDouble());
-    final open = at.floor().clamp(0, _last);
-    final t = at - open;
-    final degrees = 180 * t;
-    final over = t > .5;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        _left(pageSize, open > 0 ? gardens[open - 1] : null),
-        if (t > 0)
-          _right(
-            pageSize,
-            ExcludeSemantics(
-              child: open < _last
-                  ? _Page(garden: gardens[open + 1], today: widget.today)
-                  : const _Back(name: null),
-            ),
-          ),
-        _right(
-          pageSize,
-          Transform(
-            alignment: Alignment.centerLeft,
-            // Turning out, towards the reader: the outer edge comes forward.
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, .001)
-              ..rotateY(math.pi * t),
-            child: _Shaded(
-              shade: (degrees < 90 ? degrees : 180 - degrees) / 90 * .12,
-              child: over
-                  // Past upright its back shows, the right way round.
-                  ? Transform.flip(
-                      flipX: true,
-                      child: ExcludeSemantics(
-                        child: _Back(name: monthName(gardens[open].month)),
-                      ),
-                    )
-                  : _Page(garden: gardens[open], today: widget.today),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _left(Size pageSize, KeptMonth? garden) => Positioned(
-    left: 0,
-    top: 0,
-    width: pageSize.width,
-    height: pageSize.height,
-    child: ExcludeSemantics(
-      child: _Back(name: garden == null ? null : monthName(garden.month)),
-    ),
-  );
-
-  Widget _right(Size pageSize, Widget child) => Positioned(
-    left: pageSize.width,
-    top: 0,
-    width: pageSize.width,
-    height: pageSize.height,
-    child: child,
-  );
-}
-
-/// [child] darkened by [shade], as a page in another's shadow.
-class _Shaded extends StatelessWidget {
-  const _Shaded({required this.shade, required this.child});
-
-  final double shade;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => shade <= 0
-      ? child
-      : ColorFiltered(
-          colorFilter: ColorFilter.mode(
-            Colors.black.withValues(alpha: shade),
-            BlendMode.srcATop,
-          ),
-          child: child,
-        );
-}
-
-/// A page's back, on the left of the spread: [name]'s month written large,
-/// or a plain back with no [name].
-class _Back extends StatelessWidget {
-  const _Back({required this.name});
-
-  final String? name;
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(
-      size: Size.infinite,
-      painter: ScrapbookLeftPainter(
-        name: name,
-        textScaler: MediaQuery.textScalerOf(context),
-      ),
-    ),
-  );
-}
-
-/// One month's page: its bouquet and its tag. Tapped, it opens that
-/// month's garden. With no [garden], a blank page until a month has ended.
-class _Page extends StatelessWidget {
-  const _Page({required this.garden, required this.today});
-
-  final KeptMonth? garden;
-  final LocalDate today;
-
-  @override
-  Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final garden = this.garden;
-    if (garden == null) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          CustomPaint(
-            painter: ScrapbookPagePainter(
-              seed: 1,
-              label: const [],
-              textScaler: scaler,
-            ),
-          ),
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'when a month ends, its garden is pressed here.',
-                textAlign: TextAlign.center,
-                style: figtree(15, FontWeight.w700, GardenColours.soft),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    final month = garden.month;
-    final name = monthName(month);
-    final label = [name, if (month.year != today.year) '${month.year}'];
-    return Semantics(
-      button: true,
-      label: "${label.join(' ')}'s garden",
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: () =>
-            AppNavigator.of(context).open(PastGardenDestination(month)),
-        child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: ScrapbookPagePainter(
-              seed: (month.year * 100 + month.month) * 7919,
-              label: label,
-              textScaler: scaler,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The butterfly among the doodles, slowly opening and closing its wings;
