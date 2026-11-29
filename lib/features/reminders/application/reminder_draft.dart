@@ -26,11 +26,15 @@ final class ReminderDetails {
     required this.schedule,
     this.quantity,
     this.instruction,
+    this.rings = false,
   });
 
   final ReminderSchedule schedule;
   final String? quantity;
   final String? instruction;
+
+  /// Rings as an alarm instead of arriving as a notification.
+  final bool rings;
 }
 
 /// A reminder being entered or edited, possibly incomplete.
@@ -50,6 +54,7 @@ final class ReminderDraft {
     this.endDate,
     this.quantity = '',
     this.instruction = '',
+    this.rings = false,
   });
 
   /// A new reminder: daily, every day, starting [today]. The time and the
@@ -64,6 +69,7 @@ final class ReminderDraft {
           schedule: reminder.schedule,
           quantity: reminder.quantity,
           instruction: reminder.instruction,
+          rings: reminder.rings,
         ),
       );
 
@@ -77,6 +83,7 @@ final class ReminderDraft {
       endDate: schedule.endDate,
       quantity: details.quantity ?? '',
       instruction: details.instruction ?? '',
+      rings: details.rings,
     );
     return switch (schedule.recurrence) {
       OneTimeRecurrence() => base,
@@ -119,6 +126,7 @@ final class ReminderDraft {
   final LocalDate? endDate;
   final String quantity;
   final String instruction;
+  final bool rings;
 
   bool get _usesInterval =>
       repeat == RepeatType.daily ||
@@ -180,6 +188,7 @@ final class ReminderDraft {
       ),
       quantity: quantity,
       instruction: instruction,
+      rings: rings,
     );
   }
 
@@ -195,6 +204,7 @@ final class ReminderDraft {
     LocalDate? Function()? endDate,
     String? quantity,
     String? instruction,
+    bool? rings,
   }) => ReminderDraft(
     repeat: repeat ?? this.repeat,
     time: time ?? this.time,
@@ -207,5 +217,6 @@ final class ReminderDraft {
     endDate: endDate != null ? endDate() : this.endDate,
     quantity: quantity ?? this.quantity,
     instruction: instruction ?? this.instruction,
+    rings: rings ?? this.rings,
   );
 }

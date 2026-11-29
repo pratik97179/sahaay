@@ -10,8 +10,8 @@ final class ManageReminder {
 
   final ReminderRepository _reminders;
 
-  /// Replaces the reminder's schedule, quantity and instruction. Whether it
-  /// is paused is kept. Does nothing if the reminder no longer exists.
+  /// Replaces the reminder's schedule, quantity, instruction and whether it
+  /// rings. Whether it is paused is kept. Does nothing if the reminder no longer exists.
   Future<void> update(String id, ReminderDetails details) async {
     final reminder = await _reminders.find(id);
     if (reminder == null) return;
@@ -20,6 +20,7 @@ final class ManageReminder {
         schedule: details.schedule,
         quantity: () => details.quantity,
         instruction: () => details.instruction,
+        rings: details.rings,
       ),
     );
   }

@@ -13,6 +13,7 @@ final class Reminder {
     String? quantity,
     String? instruction,
     this.isPaused = false,
+    this.rings = false,
   }) : quantity = _blankToNull(quantity),
        instruction = _blankToNull(instruction);
 
@@ -22,6 +23,10 @@ final class Reminder {
   final String? quantity;
   final String? instruction;
   final bool isPaused;
+
+  /// Whether it rings as an alarm, until the person stops it, instead of
+  /// arriving as a notification. Stopping it never makes a print.
+  final bool rings;
 
   /// The next time this reminder should notify, or `null` when it is paused
   /// or has no occurrences left.
@@ -36,6 +41,7 @@ final class Reminder {
     String? Function()? quantity,
     String? Function()? instruction,
     bool? isPaused,
+    bool? rings,
   }) => Reminder(
     id: id,
     medicineId: medicineId,
@@ -43,6 +49,7 @@ final class Reminder {
     quantity: quantity != null ? quantity() : this.quantity,
     instruction: instruction != null ? instruction() : this.instruction,
     isPaused: isPaused ?? this.isPaused,
+    rings: rings ?? this.rings,
   );
 }
 

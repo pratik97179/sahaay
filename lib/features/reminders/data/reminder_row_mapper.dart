@@ -20,6 +20,7 @@ abstract final class ReminderRowMapper {
     quantity: row.quantity,
     instruction: row.instruction,
     isPaused: row.isPaused,
+    rings: row.rings,
   );
 
   static RemindersCompanion toCompanion(
@@ -57,6 +58,7 @@ abstract final class ReminderRowMapper {
       quantity: Value(reminder.quantity),
       instruction: Value(reminder.instruction),
       isPaused: Value(reminder.isPaused),
+      rings: Value(reminder.rings),
       createdAt: createdAt,
     );
   }

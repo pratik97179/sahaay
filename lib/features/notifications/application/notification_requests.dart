@@ -12,6 +12,7 @@ final class NotificationRequest {
     required this.title,
     required this.body,
     this.repeat,
+    this.rings = false,
   });
 
   /// Unique among the requests scheduled together.
@@ -25,9 +26,13 @@ final class NotificationRequest {
   final String title;
   final String body;
 
+  /// Rings as an alarm, until the person stops it, instead of notifying.
+  final bool rings;
+
   @override
   String toString() =>
-      'NotificationRequest($id, $reminderId, $at, $repeat, "$title", "$body")';
+      'NotificationRequest($id, $reminderId, $at, $repeat, "$title", "$body"'
+      '${rings ? ', rings' : ''})';
 }
 
 /// The notifications that should be pending for [reminders], with their text:
@@ -80,5 +85,6 @@ NotificationRequest _request({
     body: details.isEmpty
         ? 'Reminder for ${formatTime(reminder.schedule.time)}'
         : details.join(' · '),
+    rings: reminder.rings,
   );
 }

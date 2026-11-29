@@ -53,12 +53,20 @@ class FakeNotificationScheduler implements NotificationScheduler {
       scheduled = requests;
 
   @override
-  Future<void> requestPermission({required bool exactTiming}) async =>
-      permissionRequests++;
+  Future<void> requestPermission({
+    required bool exactTiming,
+    required bool alarms,
+  }) async => permissionRequests++;
 
   @override
   Future<String?> launchReminderId() async => null;
 
   @override
   Stream<String> get taps => const Stream.empty();
+
+  @override
+  Future<RingingAlarm?> ringingAlarm() async => null;
+
+  @override
+  Future<void> stopAlarm(RingingAlarm alarm) async {}
 }

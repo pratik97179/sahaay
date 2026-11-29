@@ -119,6 +119,7 @@ Navigation is a cross-cutting module in `lib/core/navigation/` (ADR 0002). Its r
 - Make notification identifiers and rescheduling behavior stable and testable.
 - Do not infer that a notification was seen or that a medicine was taken. A dose counts as taken only when the person makes a print.
 - Prints never change a reminder's schedule or its notifications.
+- A reminder either notifies or rings as an alarm. On Android an alarm uses its own channel: the phone's alarm sound on the alarm volume, repeating until stopped, shown full screen over the lock screen. On iOS 26 and later it is an AlarmKit alarm, scheduled through the app's `sahaay/alarms` channel: it sounds over silent mode and Focus, with the system's alarm screen and stop button; daily and weekly alarms repeat on their weekdays, and others ring once and are scheduled again at the next sync. Before iOS 26 it arrives as a time-sensitive notification. Syncing replaces only pending notifications and alarms, never one already showing or ringing. Stopping an alarm only silences it and syncs again; it never makes a print.
 
 When a selected monthly or yearly date doesn't exist in a month, the reminder fires on that month's last day. The clamping doesn't carry over to later months. This is domain behavior: implement and test it there.
 
