@@ -57,4 +57,49 @@ abstract final class GardenColours {
 
   /// The guide's cards.
   static const sheet = Color(0xFFFFF8EE);
+
+  /// The gardens of earlier months: a scrapbook of doodled flowers in soft,
+  /// calm colours, more of them than anywhere else in Sahaay.
+  static const blush = Color(0xFFF6BFCB);
+  static const rose = Color(0xFFEC8FA3);
+  static const coral = Color(0xFFF4A08A);
+  static const peach = Color(0xFFF8C9A0);
+  static const butter = Color(0xFFF7DB7C);
+  static const marigold = Color(0xFFF2B544);
+  static const lavender = Color(0xFFBBA6E0);
+  static const lilac = Color(0xFFDDBDEB);
+  static const periwinkle = Color(0xFFA8B7EC);
+  static const sky = Color(0xFFA9D6EC);
+  static const mint = Color(0xFFB9E0C8);
+  static const sage = Color(0xFFAFC497);
+  static const cream = Color(0xFFFFFCF3);
+  static const plum = Color(0xFF9C6B9E);
+
+  /// A scrapbook flower's stem, and a doodle's.
+  static const sprig = Color(0xFF7E9B63);
+  static const doodleStem = Color(0xFF8FAF78);
+
+  /// A sunflower's seeds.
+  static const seeds = Color(0xFF9A6A3A);
+
+  /// The scrapbook's pages, and their backs.
+  static const page = Color(0xFFFFF6E6);
+  static const pageBack = Color(0xFFF6EBD6);
+
+  /// The terracotta thread round a bouquet's stems.
+  static const thread = Color(0xFFC0604A);
+
+  /// The colours a scrapbook flower's petals take.
+  static const blooms = [
+    blush,
+    rose,
+    coral,
+    peach,
+    butter,
+    lavender,
+    lilac,
+    periwinkle,
+    sky,
+    plum,
+  ];
 }
