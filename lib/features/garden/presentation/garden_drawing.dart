@@ -28,36 +28,39 @@ void _shape(Canvas canvas, Path path, Color fill, double width) => canvas
   ..drawPath(path, _line(_C.ink, width));
 
 /// A flower seen from the side, standing at ([x], [y]) at scale [s]. Its
-/// sway, leaf side and petal colour come from [seed].
+/// sway, leaf side and petal colour come from [seed]. [shadow] is its
+/// shadow on the soil; a pressed flower has none.
 void paintFlower(
   Canvas canvas,
   double x,
   double y,
   double s,
   Flower flower,
-  int seed,
-) {
+  int seed, {
+  bool shadow = true,
+}) {
   final colour = _C.petals[(_rnd(seed, 7) * _C.petals.length).floor()];
   final w = 1.1 * s;
   final h = 34 * s;
   final sway = (_rnd(seed, 3) - .5) * 8 * s;
   final tx = x + sway, ty = y - h;
 
-  canvas
-    ..drawOval(
+  if (shadow) {
+    canvas.drawOval(
       Rect.fromCenter(
         center: Offset(x + 5 * s, y + 1.2 * s),
         width: 20 * s,
         height: 6 * s,
       ),
       _fill(const Color(0x29000000)),
-    )
-    ..drawPath(
-      Path()
-        ..moveTo(x, y)
-        ..quadraticBezierTo(x + sway * .2, y - h * .55, tx, ty),
-      _line(_C.stem, 2.2 * s),
     );
+  }
+  canvas.drawPath(
+    Path()
+      ..moveTo(x, y)
+      ..quadraticBezierTo(x + sway * .2, y - h * .55, tx, ty),
+    _line(_C.stem, 2.2 * s),
+  );
 
   final side = _rnd(seed, 4) > .5 ? 1 : -1;
   final lx = x + sway * .08, ly = y - h * .38;
@@ -487,12 +490,19 @@ void _bush(Canvas canvas, double x, double y, double s) {
     );
 }
 
-void _butterfly(Canvas canvas, Offset at) {
-  final wing = _C.petals[1];
+/// A butterfly at [at], its wings in [wing], [open] from closed (0) to
+/// spread (1).
+void _butterfly(
+  Canvas canvas,
+  Offset at, {
+  double open = 1,
+  Color wing = const Color(0xFFE4572E),
+}) {
   canvas
     ..save()
     ..translate(at.dx, at.dy)
-    ..rotate(-12 * math.pi / 180);
+    ..rotate(-12 * math.pi / 180)
+    ..scale(open, 1);
   for (final (x, y, w, h) in const [
     (-5.0, -3.0, 12.0, 9.0),
     (5.0, -3.0, 12.0, 9.0),
@@ -700,80 +710,57 @@ class GardenScenePainter extends CustomPainter {
   }
 }
 
-/// One month's bed on its own, fenced, on a patch of lawn: a past garden
-/// in the list of gardens.
-class MonthBedPainter extends CustomPainter {
-  MonthBedPainter(this.plants);
-
-  final List<BedPlant> plants;
-
-  static const _stage = Size(340, 210);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final k = math.min(size.width / _stage.width, size.height / _stage.height);
-    canvas
-      ..save()
-      ..translate(
-        (size.width - _stage.width * k) / 2,
-        (size.height - _stage.height * k) / 2,
-      )
-      ..scale(k);
-    paintBed(
-      canvas,
-      cx: 170,
-      cy: 122,
-      r: 138,
-      ry: 56,
-      fence: 18,
-      plants: plants,
-      backScale: .6,
-      frontScale: .9,
-      shaded: true,
-      soilDots: 50,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(MonthBedPainter old) => old.plants != plants;
-}
-
-/// The mark on the button to the gardens of earlier months: two little
-/// beds on cards, one leaning behind the other.
+/// The mark on the button to the gardens of earlier months: a small
+/// notebook page with a tied bouquet taped to it.
 class GardensMark extends CustomPainter {
   const GardensMark();
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 40, size.height / 40);
-    void card(double turn, Offset at, Color lawn) {
+    canvas
+      ..scale(size.width / 40, size.height / 40)
+      ..translate(20, 20)
+      ..rotate(6 * math.pi / 180)
+      ..translate(-20, -20);
+    final under = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(11, 7, 21, 28),
+      const Radius.circular(2),
+    );
+    final page = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(9, 5, 21, 28),
+      const Radius.circular(2),
+    );
+    canvas
+      ..drawRRect(under, _fill(_C.cloud))
+      ..drawRRect(under, _line(_C.ink, 1.2))
+      ..drawRRect(page, _fill(_C.skyBottom))
+      ..drawRRect(page, _line(_C.ink, 1.5));
+    for (final a in const [-.45, 0.0, .45]) {
       canvas
         ..save()
-        ..translate(at.dx, at.dy)
-        ..rotate(turn);
-      final face = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-12, -10, 24, 20),
-        const Radius.circular(5),
+        ..translate(19.5, 25)
+        ..rotate(a);
+      paintFlower(
+        canvas,
+        0,
+        0,
+        .38,
+        Flower.full,
+        5 + (a * 10).round(),
+        shadow: false,
       );
-      final soil = Rect.fromCenter(
-        center: const Offset(0, 3),
-        width: 16,
-        height: 7,
-      );
-      canvas
-        ..drawRRect(face, _fill(lawn))
-        ..drawRRect(face, _line(_C.ink, 1.6))
-        ..drawOval(soil, _fill(_C.soil))
-        ..drawOval(soil, _line(_C.ink, 1.1))
-        ..drawLine(const Offset(0, 2), const Offset(0, -4), _line(_C.stem, 1.6))
-        ..drawCircle(const Offset(0, -5), 2.6, _fill(_C.petals[1]))
-        ..drawCircle(const Offset(0, -5), 2.6, _line(_C.ink, 1))
-        ..restore();
+      canvas.restore();
     }
-
-    card(-.22, const Offset(16, 17), _C.lawnBottom);
-    card(.12, const Offset(23, 23), _C.lawnTop);
+    canvas
+      ..drawCircle(const Offset(19.5, 25), 1.3, _fill(const Color(0xFFB5523B)))
+      ..drawRect(
+        Rect.fromCenter(
+          center: const Offset(20.5, 28.5),
+          width: 10,
+          height: 3.2,
+        ),
+        _fill(_C.halo.withValues(alpha: .85)),
+      );
   }
 
   @override

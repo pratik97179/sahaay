@@ -69,6 +69,28 @@ final pastGardensProvider = StreamProvider.autoDispose<List<KeptMonth>>((ref) {
       });
 });
 
+/// How many flowers have been planted, every state counted alike, and the
+/// year of the first; `null` before the first.
+final plantedProvider = StreamProvider.autoDispose<({int count, int since})?>((
+  ref,
+) {
+  final today = LocalDateTime.fromDateTime(ref.watch(clockProvider)()).date;
+  return ref
+      .watch(gardenRepositoryProvider)
+      .watchBetween(LocalDate(1, 1, 1), today)
+      .map((kept) {
+        final planted = [
+          for (final d in kept)
+            if (d.flower != null) d.day,
+        ];
+        if (planted.isEmpty) return null;
+        return (
+          count: planted.length,
+          since: planted.reduce((a, b) => a.isBefore(b) ? a : b).year,
+        );
+      });
+});
+
 /// The kept days of [anyDay]'s month, by day of the month.
 final gardenMonthProvider = StreamProvider.autoDispose
     .family<Map<int, Flower?>, LocalDate>((ref, anyDay) {
