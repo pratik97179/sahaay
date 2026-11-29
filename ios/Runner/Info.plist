@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Sahaay rings the reminders you set as alarms, even when the phone is on silent.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sahaay uses the camera to take a photo of each medicine so you can recognise it.</string>
 	<key>UIApplicationSceneManifest</key>

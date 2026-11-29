@@ -102,10 +102,11 @@ How Sahaay looks, moves and behaves, screen by screen.
 
 **The alarm screen**
 
-- Opens over everything when a reminder that rings is ringing: over the lock screen, when the app comes forward, or from its notification. Back goes to Today.
+- On Android, opens over everything when a reminder that rings is ringing: over the lock screen, when the app comes forward, or from its notification. Back goes to Today.
 - "‹ today", the reminder's time very large, the medicine's name, its photo, and the amount and note exactly as entered.
 - At the foot, a large drawn **stop**: an inked disc with a rounded square, "stop" beneath. It only silences the alarm and goes back; the reminder's later rings stay. Stopping never makes a print, and nothing on the screen says whether the dose was taken.
 - The alarm's notification carries its own "Stop" too, for stopping it without opening the app.
+- On iOS the system's own alarm screen rings it, titled with the medicine's name, with its stop button.
 
 **Medicine photos**
 
