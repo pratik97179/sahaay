@@ -9,6 +9,7 @@ import 'package:sahaay_design/sahaay_design.dart';
 
 import '../../../core/launch/launch_handoff.dart';
 import '../../../core/navigation/navigation.dart';
+import '../../garden/garden_destinations.dart';
 import '../../medicines/medicines_destinations.dart';
 import '../../prints/prints_providers.dart';
 import '../../reminders/domain/calendar.dart';
@@ -35,7 +36,7 @@ class DayPage extends ConsumerWidget {
         now: now,
         meds: list,
         marks: ref.watch(dayMarksProvider(day)),
-        onToggle: (e) => ref.read(togglePrintProvider)(e.reminder, day),
+        onPrint: (e) => ref.read(makePrintProvider)(e.reminder, day),
         // Only Today, the first screen, catches the launch needle.
         onLanding: this.day == null
             ? ref.read(launchHandoffProvider).land
@@ -55,7 +56,7 @@ class _DayRuler extends StatefulWidget {
     required this.now,
     required this.meds,
     required this.marks,
-    required this.onToggle,
+    required this.onPrint,
     this.onLanding,
     this.reveal,
   });
@@ -63,7 +64,7 @@ class _DayRuler extends StatefulWidget {
   final LocalDateTime now;
   final List<DayEntry> meds;
   final Map<String, LocalTime> marks;
-  final ValueChanged<DayEntry> onToggle;
+  final ValueChanged<DayEntry> onPrint;
 
   /// Told, after the first layout, where the launch needle should land.
   final ValueChanged<LaunchLanding>? onLanding;
@@ -403,6 +404,11 @@ class _DayRulerState extends State<_DayRuler>
                   ),
                 ),
               ),
+              if (_isToday)
+                FloatingGardenButton(
+                  onTap: () =>
+                      AppNavigator.of(context).open(const GardenDestination()),
+                ),
             ],
           ),
         ),
@@ -413,10 +419,10 @@ class _DayRulerState extends State<_DayRuler>
   String get _greeting {
     final h = widget.now.time.hour;
     return h < 12
-        ? 'good morning.'
+        ? 'good morning'
         : h < 17
-        ? 'good afternoon.'
-        : 'good evening.';
+        ? 'good noon'
+        : 'good evening';
   }
 
   /// The ruler itself, the same with reminders or without.
@@ -518,7 +524,7 @@ class _DayRulerState extends State<_DayRuler>
                     image: m.photo,
                     takenAt: takenAt,
                     canMark: markable,
-                    onToggle: () => widget.onToggle(m),
+                    onPrint: () => widget.onPrint(m),
                     light: light,
                     onTap: _open,
                   ),

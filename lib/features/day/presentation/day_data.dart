@@ -123,3 +123,16 @@ final printedDaysProvider = Provider.autoDispose
             ),
       ];
     });
+
+/// Where the floating garden button sits on Today, as shares of the room
+/// it can move in: 0 to 1 across and down. Kept while the app runs.
+final gardenButtonSpotProvider = NotifierProvider<GardenButtonSpot, Offset>(
+  GardenButtonSpot.new,
+);
+
+class GardenButtonSpot extends Notifier<Offset> {
+  @override
+  Offset build() => const Offset(1, .62);
+
+  void move(Offset spot) => state = spot;
+}

@@ -61,6 +61,7 @@ Potential feature ownership includes:
 - Reminders: reminder configuration, independent management, and recurrence behavior.
 - Prints: the person's own record that a reminder's dose was taken on a day, and the Today and History views that read them.
 - Notifications: platform delivery and notification interaction integration.
+- Garden: each day's flower, kept from the reminders and prints; the garden screen that shows a month, and the gardens of earlier months.
 
 Treat these as starting boundaries, not mandatory packages. Adjust them to the repository and actual use cases.
 
@@ -104,7 +105,8 @@ Navigation is a cross-cutting module in `lib/core/navigation/` (ADR 0002). Its r
 - Keep persistence mapping separate from domain behavior.
 - Preserve medicine/reminder ownership and independent reminder configuration.
 - Deleting a medicine must remove its associated reminders, their prints, and its photo. Deleting a reminder removes its prints.
-- A print is stored only from the person's own action; nothing in the app creates or removes one on its own.
+- A print is stored only from the person's own action, only for today, and never removed except with its reminder; nothing in the app creates one on its own.
+- The garden keeps one row per day: its flower, or none when it had no reminders. Today's row follows every change to the reminders and today's prints; an earlier day's row is written once, when it is first missing, and never changes. Missing days are filled from the day after the last kept day, or from the first of the month when that is later, so the end of a month the app wasn't opened on is kept too. The flower comes from the share of the day's reminders that are printed, leaving out paused ones; the share itself is never stored or shown.
 - Handle photo files and database records consistently; avoid leaving orphaned files or references.
 - Persist enough schedule information to deterministically reconstruct future notifications.
 - Do not add cloud sync, accounts, or backup/restore without a product-scope change.

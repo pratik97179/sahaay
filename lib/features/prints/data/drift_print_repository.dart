@@ -56,14 +56,6 @@ final class DriftPrintRepository implements PrintRepository {
         ),
       );
 
-  @override
-  Future<void> remove(String reminderId, LocalDate day) =>
-      (_db.delete(_db.prints)..where(
-            (t) =>
-                t.reminderId.equals(reminderId) & t.day.equals(day.toString()),
-          ))
-          .go();
-
   static Print _toDomain(PrintRow row) {
     final parts = row.day.split('-').map(int.parse).toList();
     return Print(

@@ -8,6 +8,7 @@ import '../core/launch/launch_handoff.dart';
 import '../core/navigation/go_router_navigator.dart';
 import '../core/navigation/navigation.dart';
 import '../features/day/day_destinations.dart';
+import '../features/garden/garden_providers.dart';
 import '../features/notifications/notifications_destinations.dart';
 import '../features/notifications/notifications_providers.dart';
 import '../features/reminders/reminders_destinations.dart';
@@ -50,11 +51,14 @@ class _SahaayAppState extends ConsumerState<SahaayApp> {
       if (!await _showRinging()) _openReminder(id);
     });
     unawaited(_start());
-    // Back in the foreground: time has moved on, so plan again. An alarm
-    // ringing over the lock screen brings the app forward this way too.
+    // Back in the foreground: time has moved on, so plan and keep again.
+    // An alarm ringing over the lock screen brings the app forward this way
+    // too.
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        ref.invalidate(notificationsInSyncProvider);
+        ref
+          ..invalidate(notificationsInSyncProvider)
+          ..invalidate(gardenInStepProvider);
         unawaited(_showRinging());
       },
     );
@@ -106,7 +110,9 @@ class _SahaayAppState extends ConsumerState<SahaayApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(notificationsInSyncProvider);
+    ref
+      ..watch(notificationsInSyncProvider)
+      ..watch(gardenInStepProvider);
     return NavigationScope(
       navigator: _navigator,
       child: MaterialApp.router(

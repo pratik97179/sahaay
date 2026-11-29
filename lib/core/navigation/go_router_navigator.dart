@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'app_navigator.dart';
@@ -64,8 +64,12 @@ final class GoRouterNavigator implements AppNavigator {
       opaque: false,
       transitionDuration: duration,
       reverseTransitionDuration: reverseDuration,
-      pageBuilder: (context, animation, _) =>
-          builder(context, animation, close),
+      // A clear Material gives the overlay's text its theme, as a screen's
+      // has; without one, text shows Flutter's missing-Material underline.
+      pageBuilder: (context, animation, _) => Material(
+        type: MaterialType.transparency,
+        child: builder(context, animation, close),
+      ),
       // The overlay animates itself.
       transitionsBuilder: (context, animation, _, child) => child,
     );

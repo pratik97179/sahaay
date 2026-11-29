@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../features/garden/domain/flower.dart';
 import '../../features/medicines/domain/medicine.dart';
 
 part 'app_database.g.dart';
@@ -51,7 +52,7 @@ class Reminders extends Table {
 }
 
 /// The person's own record that they took one reminder's dose on one day.
-/// Made and removed only by the person.
+/// Made only by the person, and never removed except with its reminder.
 @DataClassName('PrintRow')
 class Prints extends Table {
   TextColumn get reminderId =>
@@ -67,7 +68,21 @@ class Prints extends Table {
   Set<Column<Object>> get primaryKey => {reminderId, day};
 }
 
-@DriftDatabase(tables: [Medicines, Reminders, Prints])
+/// One day of the garden as it is kept. Today's is rewritten while the day
+/// goes on; an earlier day's never changes.
+@DataClassName('GardenDayRow')
+class GardenDays extends Table {
+  /// The day, as an ISO date (yyyy-MM-dd).
+  TextColumn get day => text()();
+
+  /// Its flower; `null` when the day had no reminders.
+  TextColumn get flower => textEnum<Flower>().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {day};
+}
+
+@DriftDatabase(tables: [Medicines, Reminders, Prints, GardenDays])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
@@ -75,7 +90,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.local() => AppDatabase(driftDatabase(name: 'sahaay'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -84,6 +99,8 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) await m.createTable(prints);
       // 3: alarms. Existing reminders stay notifications.
       if (from < 3) await m.addColumn(reminders, reminders.rings);
+      // 4: the garden's kept days.
+      if (from < 4) await m.createTable(gardenDays);
     },
     beforeOpen: (details) async {
       // Required for ON DELETE CASCADE from medicines to reminders to prints.

@@ -98,10 +98,8 @@ class _DayReminderPageState extends ConsumerState<DayReminderPage> {
                         image: m.photo,
                         takenAt: takenAt,
                         canMark: markable,
-                        onToggle: () => ref.read(togglePrintProvider)(
-                          m.reminder,
-                          widget.day,
-                        ),
+                        onPrint: () =>
+                            ref.read(makePrintProvider)(m.reminder, widget.day),
                         light: light,
                         radius: 44,
                       ),

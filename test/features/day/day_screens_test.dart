@@ -80,7 +80,7 @@ void main() {
     await openToday(tester);
 
     expect(find.text('Tuesday, 10 March'), findsOneWidget);
-    expect(find.text('good morning.'), findsOneWidget);
+    expect(find.text('good morning'), findsOneWidget);
     expect(find.text('1:00 pm'), findsOneWidget);
     expect(find.text('Vitamin D  ·  next'), findsOneWidget);
     expect(find.text('history'), findsOneWidget);
@@ -107,26 +107,6 @@ void main() {
 
     await disposeTestApp(tester);
   });
-
-  testWidgets(
-    'holding a due reminder\'s photo prints it; holding again undoes it',
-    (tester) async {
-      await openToday(tester);
-      await swipeRuler(tester, 150); // 7:30 am, already due
-
-      expect(find.text('hold the photo to mark it taken'), findsOneWidget);
-      await holdPhoto(tester);
-
-      expect(find.text('taken at 8:00 am  ·  hold to undo'), findsOneWidget);
-      expect(await runDb(tester, () => prints.find('early', today)), isNotNull);
-
-      await holdPhoto(tester);
-      expect(find.text('hold the photo to mark it taken'), findsOneWidget);
-      expect(await runDb(tester, () => prints.find('early', today)), isNull);
-
-      await disposeTestApp(tester);
-    },
-  );
 
   testWidgets('a reminder still to come cannot be printed', (tester) async {
     await openToday(tester); // opens on 1:00 pm

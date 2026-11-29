@@ -1,21 +1,24 @@
 // Pieces of the day screens (docs/design-system.md §3): Today, the
 // reminder page and History.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahaay_design/sahaay_design.dart';
 
 import '../../../core/launch/launch_handoff.dart';
+import 'day_data.dart';
 
-/// The medicine photo. A quick tap opens it; holding it prints it (or, if
-/// it already was, undoes the print). Letting go early rolls back.
+/// The medicine photo. A quick tap opens it; holding it prints it. A print
+/// stays: holding a printed photo does nothing. Letting go early rolls back.
 class HoldPhoto extends StatefulWidget {
   const HoldPhoto({
     required this.image,
     required this.takenAt,
     required this.canMark,
-    required this.onToggle,
+    required this.onPrint,
     required this.light,
     this.onTap,
     this.radius = 36,
@@ -26,7 +29,7 @@ class HoldPhoto extends StatefulWidget {
   /// When it was printed, or `null` when it isn't.
   final String? takenAt;
   final bool canMark;
-  final VoidCallback onToggle;
+  final VoidCallback onPrint;
   final DayLight light;
   final VoidCallback? onTap;
   final double radius;
@@ -66,14 +69,14 @@ class _HoldPhotoState extends State<HoldPhoto> with TickerProviderStateMixin {
   void _onStatus(AnimationStatus s) {
     if (s != AnimationStatus.completed) return;
     HapticFeedback.mediumImpact();
-    widget.onToggle();
+    widget.onPrint();
     _hold.value = 0;
   }
 
   void _down(PointerDownEvent e) {
     _press = Timer(const Duration(milliseconds: 160), () {
       _press = null;
-      if (widget.canMark || _isTaken) _hold.forward();
+      if (widget.canMark && !_isTaken) _hold.forward();
     });
   }
 
@@ -101,12 +104,8 @@ class _HoldPhotoState extends State<HoldPhoto> with TickerProviderStateMixin {
     child: AnimatedBuilder(
       animation: Listenable.merge([_hold, _state]),
       builder: (context, _) {
-        // While holding, preview the change in the direction it will go.
-        final t =
-            (_isTaken
-                    ? _state.value - _hold.value * 0.6
-                    : _state.value + _hold.value * 0.6)
-                .clamp(0.0, 1.0);
+        // While holding, preview the print developing.
+        final t = (_state.value + _hold.value * 0.6).clamp(0.0, 1.0);
         return _print(t, widget.takenAt ?? '');
       },
     ),
@@ -190,9 +189,7 @@ class TakenNote extends StatelessWidget {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
       child: Text(
-        at == null
-            ? 'hold the photo to mark it taken'
-            : 'taken at $at  ·  hold to undo',
+        at == null ? 'hold the photo to mark it taken' : 'taken at $at',
         key: ValueKey(at),
         style: figtree(
           16,
@@ -403,6 +400,201 @@ class HistoryButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The way into the garden: a small rounded paper card with an outlined
+/// flower that floats over Today. Tapped, it opens the garden; dragged, it moves
+/// anywhere on the screen and stays where it is let go.
+class FloatingGardenButton extends ConsumerStatefulWidget {
+  const FloatingGardenButton({required this.onTap, super.key});
+  final VoidCallback onTap;
+  @override
+  ConsumerState<FloatingGardenButton> createState() =>
+      _FloatingGardenButtonState();
+}
+
+class _FloatingGardenButtonState extends ConsumerState<FloatingGardenButton> {
+  static const _size = 56.0;
+  bool _lifted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final spot = ref.watch(gardenButtonSpotProvider);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // The room the card can move in, so it never leaves the screen.
+            final room = Size(
+              math.max(0, box.maxWidth - _size),
+              math.max(0, box.maxHeight - _size),
+            );
+            void move(Offset by) {
+              if (room.width == 0 || room.height == 0) return;
+              ref
+                  .read(gardenButtonSpotProvider.notifier)
+                  .move(
+                    Offset(
+                      (spot.dx + by.dx / room.width).clamp(0.0, 1.0),
+                      (spot.dy + by.dy / room.height).clamp(0.0, 1.0),
+                    ),
+                  );
+            }
+
+            return Stack(
+              children: [
+                Positioned(
+                  left: spot.dx * room.width,
+                  top: spot.dy * room.height,
+                  child: Semantics(
+                    button: true,
+                    label: 'Garden',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: widget.onTap,
+                      onPanStart: (_) => setState(() => _lifted = true),
+                      onPanUpdate: (e) => move(e.delta),
+                      onPanEnd: (_) => setState(() => _lifted = false),
+                      onPanCancel: () => setState(() => _lifted = false),
+                      child: AnimatedScale(
+                        scale: _lifted ? 1.08 : 1,
+                        duration: const Duration(milliseconds: 160),
+                        curve: const Cubic(0.23, 1, 0.32, 1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          width: _size,
+                          height: _size,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Paper.sheet,
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              // A warm marigold halo round the card.
+                              BoxShadow(
+                                color: GardenColours.petals[0].withValues(
+                                  alpha: _lifted ? .5 : .38,
+                                ),
+                                blurRadius: _lifted ? 26 : 18,
+                                spreadRadius: _lifted ? 3 : 1,
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: _lifted ? .14 : .08,
+                                ),
+                                blurRadius: _lifted ? 14 : 6,
+                                offset: Offset(0, _lifted ? 6 : 2),
+                              ),
+                            ],
+                          ),
+                          child: const CustomPaint(painter: _GardenFlower()),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The garden button's flower, drawn as a doodle in outline only: a
+/// leaning stem with one leaf, five uneven, rounded petals each outlined
+/// in one of the button's colours with a small crease, and a loose loop
+/// for the centre.
+class _GardenFlower extends CustomPainter {
+  const _GardenFlower();
+
+  // Each petal is a little different, as if drawn by hand: how far it
+  // reaches, how wide it is, and how far it turns from an even spacing.
+  static const _reach = [1.0, .9, .97, .86, .94];
+  static const _width = [1.0, .92, 1.06, .95, .9];
+  static const _turn = [.06, -.08, .04, .1, -.05];
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    Paint pen(Color c, [double width = 2.2]) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = c;
+    final head = Offset(w * .5, h * .4);
+    final green = pen(GardenColours.stem);
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(w * .44, h * 1.02)
+          ..cubicTo(w * .5, h * .86, w * .42, h * .74, head.dx, head.dy),
+        green,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(w * .47, h * .86)
+          ..cubicTo(w * .58, h * .9, w * .78, h * .84, w * .86, h * .7)
+          ..cubicTo(w * .72, h * .66, w * .54, h * .72, w * .47, h * .86),
+        green,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(w * .52, h * .84)
+          ..quadraticBezierTo(w * .66, h * .8, w * .78, h * .73),
+        pen(GardenColours.stem, 1.2),
+      );
+    final r = w * .085;
+    for (var i = 0; i < 5; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / 5 + _turn[i];
+      final l = w * .4 * _reach[i];
+      final b = w * .15 * _width[i];
+      final colour = GardenColours.buttonPetals[i];
+      canvas
+        ..save()
+        ..translate(head.dx, head.dy)
+        ..rotate(a)
+        ..drawPath(
+          Path()
+            ..moveTo(r * .7, -b * .25)
+            ..cubicTo(l * .35, -b * 1.15, l * 1.02, -b * 1.05, l, -b * .1)
+            ..cubicTo(l * .98, b * .9, l * .4, b * 1.2, r * .7, b * .3),
+          pen(colour),
+        )
+        ..drawLine(
+          Offset(l * .42, 0),
+          Offset(l * .72, -b * .08),
+          pen(colour.withValues(alpha: .7), 1.3),
+        )
+        ..restore();
+    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(head.dx + r, head.dy - r * .2)
+        ..cubicTo(
+          head.dx + r * 1.1,
+          head.dy + r * 1.3,
+          head.dx - r * 1.4,
+          head.dy + r * 1.2,
+          head.dx - r,
+          head.dy - r * .3,
+        )
+        ..cubicTo(
+          head.dx - r * .6,
+          head.dy - r * 1.4,
+          head.dx + r * 1.2,
+          head.dy - r * 1.1,
+          head.dx + r * .7,
+          head.dy + r * .2,
+        ),
+      pen(GardenColours.centre, 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GardenFlower old) => false;
 }
 
 /// A small drawn medicine bottle: the way to the person's medicines.
