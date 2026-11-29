@@ -42,6 +42,9 @@ class Reminders extends Table {
   TextColumn get quantity => text().nullable()();
   TextColumn get instruction => text().nullable()();
   BoolColumn get isPaused => boolean().withDefault(const Constant(false))();
+
+  /// Rings as an alarm instead of a notification.
+  BoolColumn get rings => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
 
   @override
@@ -87,15 +90,17 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.local() => AppDatabase(driftDatabase(name: 'sahaay'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       // 2: prints. Existing medicines and reminders are kept.
       if (from < 2) await m.createTable(prints);
-      // 3: the garden's kept days.
-      if (from < 3) await m.createTable(gardenDays);
+      // 3: alarms. Existing reminders stay notifications.
+      if (from < 3) await m.addColumn(reminders, reminders.rings);
+      // 4: the garden's kept days.
+      if (from < 4) await m.createTable(gardenDays);
     },
     beforeOpen: (details) async {
       // Required for ON DELETE CASCADE from medicines to reminders to prints.

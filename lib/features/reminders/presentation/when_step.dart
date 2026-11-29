@@ -123,6 +123,10 @@ class _WhenStepState extends State<WhenStep> {
               onAdd: widget.enabled && !widget.singleTime && times.isNotEmpty
                   ? _addTime
                   : null,
+              rings: _d.rings,
+              onRings: widget.enabled
+                  ? (r) => _set(_d.copyWith(rings: r))
+                  : null,
             ),
             const SizedBox(height: 12),
             _TimeRuler(
@@ -251,6 +255,8 @@ class _TimeRow extends StatelessWidget {
     required this.onSelect,
     required this.onRemove,
     required this.onAdd,
+    required this.rings,
+    required this.onRings,
   });
   final List<LocalTime> times;
   final int selected;
@@ -258,6 +264,10 @@ class _TimeRow extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final ValueChanged<int>? onRemove;
   final VoidCallback? onAdd;
+
+  /// Whether the reminder rings as an alarm; the bell turns it on and off.
+  final bool rings;
+  final ValueChanged<bool>? onRings;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -304,8 +314,84 @@ class _TimeRow extends StatelessWidget {
           ),
         ),
       ),
+      Semantics(
+        button: true,
+        toggled: rings,
+        label: 'Ring as an alarm',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onRings == null ? null : () => onRings!(!rings),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: SizedBox.square(
+              dimension: 48,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: rings ? 1 : 0),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, on, _) => CustomPaint(
+                  painter: _Bell(on: on, ink: light.ink, soft: light.soft),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ],
   );
+}
+
+/// A drawn bell: an outline in soft ink while the reminder only notifies,
+/// filled in ink, with two small ring marks, while it rings as an alarm.
+/// [on] runs from 0 to 1 between the two.
+class _Bell extends CustomPainter {
+  _Bell({required this.on, required this.ink, required this.soft});
+  final double on;
+  final Color ink;
+  final Color soft;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = Color.lerp(soft, ink, on)!;
+    final u = s.shortestSide / 48;
+    canvas.translate(s.width / 2, s.height / 2);
+    canvas.rotate(-0.12 * on);
+    final bell = Path()
+      ..moveTo(-9 * u, 6 * u)
+      ..lineTo(-9 * u, -1 * u)
+      ..cubicTo(-9 * u, -7 * u, -5 * u, -11 * u, 0, -11 * u)
+      ..cubicTo(5 * u, -11 * u, 9 * u, -7 * u, 9 * u, -1 * u)
+      ..lineTo(9 * u, 6 * u)
+      ..lineTo(11 * u, 8.5 * u)
+      ..lineTo(-11 * u, 8.5 * u)
+      ..close();
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2 * u
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..color = c;
+    canvas.drawPath(bell, Paint()..color = ink.withValues(alpha: on));
+    canvas.drawPath(bell, stroke);
+    canvas.drawCircle(Offset(0, 12 * u), 2.2 * u, Paint()..color = c);
+    if (on > 0) {
+      final ring = stroke..color = ink.withValues(alpha: on);
+      for (final side in [-1.0, 1.0]) {
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(0, -2 * u), radius: 15 * u),
+          side < 0 ? math.pi + 0.35 : -0.35 - 0.5,
+          0.5,
+          false,
+          ring,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bell old) =>
+      old.on != on || old.ink != ink || old.soft != soft;
 }
 
 /// A time of day as a pill. The selected one is inked and, when there is

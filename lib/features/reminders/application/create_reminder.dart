@@ -21,6 +21,7 @@ final class CreateReminder {
       schedule: details.schedule,
       quantity: details.quantity,
       instruction: details.instruction,
+      rings: details.rings,
     );
     await _reminders.save(reminder);
     return reminder.id;
