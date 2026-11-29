@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -41,6 +42,8 @@ final class LocalNotificationScheduler implements NotificationScheduler {
         final id = response.payload;
         if (id != null && id.isNotEmpty) scheduler._taps.add(id);
       },
+      // The alarm's stop button silences it natively; nothing to run here.
+      onDidReceiveBackgroundNotificationResponse: _stoppedInBackground,
     );
     return scheduler;
   }
@@ -55,6 +58,35 @@ final class LocalNotificationScheduler implements NotificationScheduler {
       category: AndroidNotificationCategory.reminder,
     ),
     iOS: DarwinNotificationDetails(),
+  );
+
+  static const _alarmChannel = 'alarms';
+
+  /// Rings with the phone's alarm sound, on the alarm volume, over and over
+  /// until stopped, and fills the lock screen.
+  static final _alarm = NotificationDetails(
+    android: AndroidNotificationDetails(
+      _alarmChannel,
+      'Alarms',
+      channelDescription: 'Medicine reminders that ring until you stop them.',
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
+      fullScreenIntent: true,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      sound: const UriAndroidNotificationSound(
+        'content://settings/system/alarm_alert',
+      ),
+      // FLAG_INSISTENT: the sound repeats until the alarm is stopped.
+      additionalFlags: Int32List.fromList([4]),
+      ongoing: true,
+      autoCancel: false,
+      visibility: NotificationVisibility.public,
+      actions: const [AndroidNotificationAction('stop', 'Stop')],
+    ),
+    iOS: const DarwinNotificationDetails(
+      interruptionLevel: InterruptionLevel.timeSensitive,
+    ),
   );
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
@@ -84,7 +116,7 @@ final class LocalNotificationScheduler implements NotificationScheduler {
           at.time.hour,
           at.time.minute,
         ),
-        notificationDetails: _details,
+        notificationDetails: r.rings ? _alarm : _details,
         androidScheduleMode: mode,
         matchDateTimeComponents: switch (r.repeat) {
           null => null,
@@ -98,7 +130,10 @@ final class LocalNotificationScheduler implements NotificationScheduler {
   }
 
   @override
-  Future<void> requestPermission({required bool exactTiming}) async {
+  Future<void> requestPermission({
+    required bool exactTiming,
+    required bool alarms,
+  }) async {
     final android = _android;
     if (android != null) {
       await android.requestNotificationsPermission();
@@ -106,6 +141,7 @@ final class LocalNotificationScheduler implements NotificationScheduler {
           !(await android.canScheduleExactNotifications() ?? true)) {
         await android.requestExactAlarmsPermission();
       }
+      if (alarms) await android.requestFullScreenIntentPermission();
       return;
     }
     await _plugin
@@ -125,4 +161,26 @@ final class LocalNotificationScheduler implements NotificationScheduler {
 
   @override
   Stream<String> get taps => _taps.stream;
+
+  @override
+  Future<RingingAlarm?> ringingAlarm() async {
+    final active = await _android?.getActiveNotifications() ?? const [];
+    for (final n in active) {
+      final id = n.id;
+      final reminderId = n.payload;
+      if (n.channelId == _alarmChannel &&
+          id != null &&
+          reminderId != null &&
+          reminderId.isNotEmpty) {
+        return RingingAlarm(id: id, reminderId: reminderId);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> stopAlarm(RingingAlarm alarm) => _plugin.cancel(id: alarm.id);
 }
+
+@pragma('vm:entry-point')
+void _stoppedInBackground(NotificationResponse response) {}

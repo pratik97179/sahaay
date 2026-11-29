@@ -42,6 +42,16 @@ final notificationsInSyncProvider = Provider<void>((ref) {
   ref.listen(medicinesProvider, (_, _) => sync(), fireImmediately: true);
 });
 
+/// Silences a ringing alarm, then plans again, since stopping it may have
+/// taken its later rings off the pending ones.
+final stopAlarmProvider = Provider<Future<void> Function(RingingAlarm)>((ref) {
+  final scheduler = ref.watch(notificationSchedulerProvider);
+  return (alarm) async {
+    await scheduler.stopAlarm(alarm);
+    ref.invalidate(notificationsInSyncProvider);
+  };
+});
+
 /// A reminder's time as the phone shows times: "8:00 am" or "20:00".
 String _formatTime(LocalTime t) {
   final minutes = t.minute.toString().padLeft(2, '0');
